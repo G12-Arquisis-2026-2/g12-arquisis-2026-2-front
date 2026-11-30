@@ -53,7 +53,7 @@ export function useEventFeed(enabled = true) {
     if (!enabled) return;
     isUnmountedRef.current = false;
 
-    const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const baseUrl = (import.meta.env.VITE_SSE_BASE_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 
     const connectStream = async (isRetry = false) => {
       if (isUnmountedRef.current) return;
