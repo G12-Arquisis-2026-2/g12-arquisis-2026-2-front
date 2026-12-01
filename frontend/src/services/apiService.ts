@@ -70,10 +70,17 @@ const normalizeCycle = (c: any): CycleSummary => {
 };
 
 
+export const CYCLES_PAGE_SIZE = 30;
+
 export const ApiService = {
-  // RF01: Historial de ciclos
-  async getCycles(): Promise<CycleSummary[]> {
-    const res = await apiClient.get<{ cycles: CycleSummary[] }>('/cycles');
+  // RF01: Historial de ciclos. El back devuelve los más recientes primero, de a `limit` (máx. 100);
+  // `before` (cycleId del último ciclo recibido) trae los anteriores a ese.
+  async getCycles(
+    { limit = CYCLES_PAGE_SIZE, before }: { limit?: number; before?: string } = {},
+  ): Promise<CycleSummary[]> {
+    const res = await apiClient.get<{ cycles: CycleSummary[] }>('/cycles', {
+      params: { limit, ...(before ? { before } : {}) },
+    });
     return (res.data.cycles ?? []).map(normalizeCycle);
   },
 
