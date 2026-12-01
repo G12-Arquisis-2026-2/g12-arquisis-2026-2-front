@@ -21,6 +21,15 @@ function classifyEvent(type: string): {
   return { category: 'market', label: 'MERCADO' };
 }
 
+/** "01-12-2026 12:25:48" en hora local, a partir del timestamp ISO del evento. */
+function formatEventDateTime(timestamp?: string | null): string {
+  if (!timestamp) return '—';
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return '—';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 function summarizePayload(ev: FeedEventRecord): string {
   const p = ev.payload || {};
   switch (ev.type) {
@@ -48,18 +57,19 @@ function summarizePayload(ev: FeedEventRecord): string {
 
 export const LiveActivityPanel: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth0();
-  const { events, status, errorMessage, clearFeed } = useEventFeed(true);
+  const canStream = !isLoading && isAuthenticated;
+  const { events, status, errorMessage, clearFeed } = useEventFeed(canStream);
   const [filter, setFilter] = useState<'all' | FeedEventCategory>('all');
   const [collapsed, setCollapsed] = useState<boolean>(false);
-
-  if (isLoading || !isAuthenticated) {
-    return null;
-  }
 
   const filteredEvents = useMemo(() => {
     if (filter === 'all') return events;
     return events.filter((ev) => classifyEvent(ev.type).category === filter);
   }, [events, filter]);
+
+  if (!canStream) {
+    return null;
+  }
 
   const statusConfig = {
     connected: { text: 'Conectado (SSE en vivo)', dotClass: 'dot-connected' },
@@ -133,7 +143,7 @@ export const LiveActivityPanel: React.FC = () => {
                       {ev.id ? <span className="feed-seq-id">#{ev.id}</span> : null}
                     </div>
                     <span className="feed-timestamp">
-                      {ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : '—'}
+                      {formatEventDateTime(ev.timestamp)}
                     </span>
                   </div>
 
