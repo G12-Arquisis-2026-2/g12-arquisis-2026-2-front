@@ -143,6 +143,8 @@
     border-left-color: #dc2626;
     background-color: #fef2f2;
   }
+
+  .feed-item-alert-resolved { border-left-color: #16a34a; background-color: #f0fdf4; }
   
   .feed-item-top {
     display: flex;

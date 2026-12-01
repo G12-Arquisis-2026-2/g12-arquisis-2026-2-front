@@ -12,6 +12,9 @@ function classifyEvent(type: string): {
   if (type === 'alert-triggered') {
     return { category: 'alert', label: 'ALERTA' };
   }
+  if (type === 'alert-resolved') {
+    return { category: 'alert', label: 'RESUELTA' };
+  }
   if (type.startsWith('saga-') || type === 'swap-settled') {
     return { category: 'saga', label: 'SAGA' };
   }
@@ -50,6 +53,8 @@ function summarizePayload(ev: FeedEventRecord): string {
       return `Contraparte: ${p.counterparty || '—'}${p.amountKwh ? ` · ${Number(p.amountKwh).toLocaleString()} kWh` : ''}${p.reason ? ` · Motivo: ${p.reason}` : ''}`;
     case 'alert-triggered':
       return `[${p.severity || 'ALERT'}] ${p.title || p.alertCode || 'Incidente'}: ${p.details || ''}`;
+    case 'alert-resolved':
+      return `[RESUELTA] ${p.title || p.alertCode || 'Incidente cerrado'}: ${p.details || 'Condición normalizada'}`;
     default:
       return JSON.stringify(p);
   }
