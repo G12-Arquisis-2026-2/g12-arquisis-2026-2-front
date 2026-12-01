@@ -39,6 +39,7 @@ const KNOWN_EVENT_TYPES = new Set([
   'saga-compensated',
   'saga-failed',
   'alert-triggered',
+  'alert-resolved',
 ]);
 
 export const MAX_FEED_ITEMS = 200;
