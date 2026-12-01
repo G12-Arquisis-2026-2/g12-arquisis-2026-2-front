@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { ApiService } from '../../services/apiService';
+import { ApiService, CYCLES_PAGE_SIZE } from '../../services/apiService';
 import type { CycleSummary } from '../../types/api';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { CyclesErrorBoundary } from '../../components/CyclesErrorBoundary';
@@ -27,6 +27,10 @@ export const CyclesPage: React.FC = () => {
   const [expandedCycleId, setExpandedCycleId] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  // El back entrega los ciclos de a CYCLES_PAGE_SIZE; "Cargar más" pide los anteriores con `before`.
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
 
   // Estado de paginación
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -34,11 +38,17 @@ export const CyclesPage: React.FC = () => {
   const loadData = () => {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     Promise.allSettled([
       ApiService.getCycles(),
       ApiService.getCurrentCycle(),
     ]).then(([cyclesRes, currentRes]) => {
-      if (cyclesRes.status === 'fulfilled') setCycles(cyclesRes.value || []);
+      if (cyclesRes.status === 'fulfilled') {
+        const page = cyclesRes.value || [];
+        setCycles(page);
+        setHasMore(page.length >= CYCLES_PAGE_SIZE);
+        setCurrentPage(1);
+      }
       if (currentRes.status === 'fulfilled') setCurrentCycle(currentRes.value || null);
       if (cyclesRes.status === 'rejected' && currentRes.status === 'rejected') {
         setError('No se pudo conectar con la API para obtener el historial de ciclos.');
@@ -50,10 +60,23 @@ export const CyclesPage: React.FC = () => {
     loadData();
   }, []);
 
-  // Reiniciar a la página 1 si cambia el listado
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [cycles.length]);
+  const loadMore = () => {
+    const last = cycles[cycles.length - 1]?.cycleId;
+    if (!last) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    ApiService.getCycles({ before: last })
+      .then((page) => {
+        const known = new Set(cycles.map((c) => c.cycleId));
+        const fresh = page.filter((c) => !known.has(c.cycleId));
+        setCycles((prev) => [...prev, ...fresh]);
+        // Sin ciclos nuevos (o una página incompleta) ya no quedan más anteriores
+        setHasMore(fresh.length > 0 && page.length >= CYCLES_PAGE_SIZE);
+        if (fresh.length > 0) setCurrentPage(Math.floor(cycles.length / ITEMS_PER_PAGE) + 1);
+      })
+      .catch(() => setLoadMoreError('No se pudieron cargar ciclos anteriores.'))
+      .finally(() => setLoadingMore(false));
+  };
 
   const toggleCycle = (cycleId: string) => {
     setExpandedCycleId((prev) => (prev === cycleId ? null : cycleId));
@@ -447,6 +470,7 @@ export const CyclesPage: React.FC = () => {
             <span className="pagination-info">
               Mostrando {Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, cycles.length)} -{' '}
               {Math.min(currentPage * ITEMS_PER_PAGE, cycles.length)} de {cycles.length} ciclos
+              {hasMore ? ' cargados (los más recientes)' : ''}
             </span>
             <div className="pagination-actions">
               <button
@@ -466,7 +490,13 @@ export const CyclesPage: React.FC = () => {
               >
                 Siguiente →
               </button>
+              {hasMore && currentPage === totalPages && (
+                <button className="pagination-btn" disabled={loadingMore} onClick={loadMore}>
+                  {loadingMore ? 'Cargando…' : 'Cargar más ciclos'}
+                </button>
+              )}
             </div>
+            {loadMoreError && <span className="pagination-info">{loadMoreError}</span>}
           </div>
         )}
       </CyclesErrorBoundary>
