@@ -59,7 +59,7 @@ export const MarketLivePage: React.FC = () => {
       {loading && !data && <div>Cargando libro de ofertas en vivo...</div>}
       {error && !loading && <ErrorMessage message={error} onRetry={fetchMarket} />}
 
-      {!loading && !error && data && (
+      {data && (
         <>
           {activeOffers.length === 0 ? (
             <p className="empty-market-text">
