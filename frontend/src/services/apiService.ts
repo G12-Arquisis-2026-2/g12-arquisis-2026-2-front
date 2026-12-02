@@ -8,7 +8,10 @@ import type {
   SwapRecord,
   AuditLogsResponse,
   MarketStrategyPayload,
-  MarketStrategy
+  MarketStrategy,
+  FeedTicketResponse,
+  FeedEventRecord,
+  FeedSnapshotResponse
 } from '../types/api';
 
 // Normaliza las respuestas del back a la forma que usan las páginas (E2)
@@ -67,10 +70,17 @@ const normalizeCycle = (c: any): CycleSummary => {
 };
 
 
+export const CYCLES_PAGE_SIZE = 30;
+
 export const ApiService = {
-  // RF01: Historial de ciclos
-  async getCycles(): Promise<CycleSummary[]> {
-    const res = await apiClient.get<{ cycles: CycleSummary[] }>('/cycles');
+  // RF01: Historial de ciclos. El back devuelve los más recientes primero, de a `limit` (máx. 100);
+  // `before` (cycleId del último ciclo recibido) trae los anteriores a ese.
+  async getCycles(
+    { limit = CYCLES_PAGE_SIZE, before }: { limit?: number; before?: string } = {},
+  ): Promise<CycleSummary[]> {
+    const res = await apiClient.get<{ cycles: CycleSummary[] }>('/cycles', {
+      params: { limit, ...(before ? { before } : {}) },
+    });
     return (res.data.cycles ?? []).map(normalizeCycle);
   },
 
@@ -162,5 +172,19 @@ export const ApiService = {
       console.warn('/experiments/span no disponible o con error, retornando lista vacía');
       return [];
     }
+  },
+
+  // RF01 (E3): Solicitar ticket efímero de un solo uso para SSE (TTL 30s)
+  async createFeedTicket(): Promise<FeedTicketResponse> {
+    const res = await apiClient.post<FeedTicketResponse>('/events/ticket');
+    return res.data;
+  },
+
+  // RF01 (E3): Hidratación inicial de eventos recientes
+  async getFeedSnapshot(limit = 50): Promise<FeedEventRecord[]> {
+    const res = await apiClient.get<FeedSnapshotResponse>('/events/feed', {
+      params: { limit },
+    });
+    return res.data.events || [];
   },
 };

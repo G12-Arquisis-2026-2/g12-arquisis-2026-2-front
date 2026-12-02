@@ -110,8 +110,8 @@ export const MarketAdminPage: React.FC = () => {
                 <label>Multiplicador de Precio Venta (sellPriceMultiplier)</label>
                 <input
                   type="number"
-                  step="0.01"
-                  min="1"
+                  step="any"
+                  min="0.01"
                   max="5.0"
                   value={strategy.sellPriceMultiplier}
                   onChange={(e) =>
@@ -123,7 +123,8 @@ export const MarketAdminPage: React.FC = () => {
                   required
                 />
                 <small className="help-text">
-                  Multiplicador sobre <code>generationCost</code>. Ej: <code>1.15</code> equivale a un 15% de margen.
+                  Multiplicador sobre el <code>buybackPrice</code> del ciclo. Ej: <code>1.15</code> ofrece a un 15% sobre el
+                  buyback; el back acota el precio entre el buyback y el <code>imbalancePrice</code>.
                 </small>
               </div>
             </div>

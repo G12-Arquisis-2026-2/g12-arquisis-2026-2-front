@@ -5,6 +5,9 @@ import type { MarketLiveResponse } from '../../types/api';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import './MarketLivePage.css';
 
+// distanceKm ya viene en km desde el back (distance-table en metros / 1000); sin decimales: "86.576 km".
+const formatKm = (km: number) => `${Math.round(km).toLocaleString('es-CL')} km`;
+
 export const MarketLivePage: React.FC = () => {
   const [data, setData] = useState<MarketLiveResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -28,6 +31,12 @@ export const MarketLivePage: React.FC = () => {
     const interval = setInterval(fetchMarket, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  const activeOffers = (data?.offers || []).filter((offer) => {
+    const remaining = Number(offer.remainingEnergy ?? offer.remaining_energy ?? 0);
+    const status = (offer.status || 'active').toLowerCase();
+    return remaining > 0 && status === 'active';
+  });
 
   return (
     <div>
@@ -53,9 +62,9 @@ export const MarketLivePage: React.FC = () => {
       {loading && !data && <div>Cargando libro de ofertas en vivo...</div>}
       {error && !loading && <ErrorMessage message={error} onRetry={fetchMarket} />}
 
-      {!loading && !error && data && (
+      {data && (
         <>
-          {data.offers.length === 0 ? (
+          {activeOffers.length === 0 ? (
             <p className="empty-market-text">
               No hay ofertas activas en el exchange del mercado en este momento.
             </p>
@@ -74,10 +83,24 @@ export const MarketLivePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {data.offers.map((offer, idx) => {
-                  const isRouteDisabled = !offer.routeEnabled;
+              {activeOffers.map((offer, idx) => {
+                  // Nuestra propia oferta: no hay ruta hacia nosotros mismos, así que no tiene distancia,
+                  // transporte ni precio efectivo, y no es una ruta penalizada.
+                  const isOwn = !!data.cityId && offer.cityId === data.cityId;
+                  // Penalizada solo si la ruta existe y viene deshabilitada; sin ruta, routeEnabled es null.
+                  const isRouteDisabled = !isOwn && offer.routeEnabled === false;
+                  const distanceKm =
+                    offer.distanceKm != null ? Number(offer.distanceKm)
+                    : offer.distance != null ? Number(offer.distance) / 1000
+                    : null;
+                  // transportCostPerKwh es la tarifa por km y kWh; el costo por kWh es distancia × tarifa,
+                  // redondeado como en el back (effectivePrice = precio + round(km × tarifa, 2)).
+                  const rate = offer.transportCostPerKwh != null ? Number(offer.transportCostPerKwh) : null;
+                  const transportPerKwh =
+                    distanceKm != null && rate != null ? Math.round(distanceKm * rate * 100) / 100 : null;
                   const rawId = offer.offerId || (offer as any).id || (offer as any).offer_id;
                   const displayId = typeof rawId === 'string' ? `${rawId.slice(0, 8)}...` : `oferta-${idx}`;
+                  const remaining = Number(offer.remainingEnergy ?? offer.remaining_energy ?? 0);
 
                   return (
                     <tr
@@ -89,42 +112,49 @@ export const MarketLivePage: React.FC = () => {
                         {offer.cityId === 'MET' && (
                           <span className="badge-met">CENTRAL</span>
                         )}
+                        {isOwn && <span className="badge-own">PROPIA</span>}
                       </td>
                       <td>
                         <code>{displayId}</code>
                       </td>
                       <td>
-                        <strong>{offer.remainingEnergy != null ? offer.remainingEnergy.toLocaleString() : '—'}</strong> kWh
+                        <strong>{remaining.toLocaleString()}</strong> kWh
                       </td>
                       <td>{offer.pricePerEnergy != null ? `${Number(offer.pricePerEnergy).toFixed(2)} cr/kWh` : '—'}</td>
+                      <td>{!isOwn && distanceKm != null ? formatKm(distanceKm) : '—'}</td>
                       <td>
-                        {offer.distanceKm != null
-                          ? `${offer.distanceKm.toLocaleString()} km`
-                          : offer.distance != null
-                          ? `${(offer.distance / 1000).toLocaleString()} km`
-                          : '—'}
+                        {!isOwn && transportPerKwh != null ? (
+                          <span className={isRouteDisabled ? 'penalty-rate' : ''}>
+                            +{transportPerKwh.toFixed(2)} cr/kWh
+                            <br />
+                            <small>{rate!.toFixed(4)} cr/km·kWh</small>
+                          </span>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td>
-                        <span className={isRouteDisabled ? 'penalty-rate' : ''}>
-                          {offer.transportCostPerKwh != null
-                            ? `+${Number(offer.transportCostPerKwh).toFixed(4)} cr/kWh`
-                            : '—'}
-                        </span>
+                        {!isOwn && offer.effectivePrice != null ? (
+                          <>
+                            <strong className="effective-price-value">
+                              {Number(offer.effectivePrice).toFixed(2)}
+                            </strong>{' '}
+                            <small>cr/kWh</small>
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td>
-                        <strong className="effective-price-value">
-                          {offer.effectivePrice != null ? Number(offer.effectivePrice).toFixed(2) : '—'}
-                        </strong>{' '}
-                        <small>cr/kWh</small>
-                      </td>
-                      <td>
-                        <span
-                          className={`status-badge ${
-                            offer.routeEnabled ? 'badge-enabled' : 'badge-disabled'
-                          }`}
-                        >
-                          {offer.routeEnabled ? 'Habilitada' : 'Penalizada'}
-                        </span>
+                        {isOwn ? (
+                          <span className="status-badge badge-own-route">Propia</span>
+                        ) : offer.routeEnabled === true ? (
+                          <span className="status-badge badge-enabled">Habilitada</span>
+                        ) : offer.routeEnabled === false ? (
+                          <span className="status-badge badge-disabled">Penalizada</span>
+                        ) : (
+                          <span className="status-badge badge-no-route">Sin ruta</span>
+                        )}
                       </td>
                     </tr>
                   );

@@ -41,6 +41,26 @@
     color: var(--jp-red-accent);
   }
   
+  /* Nuestra propia oferta y ofertas sin ruta en la distance-table: estilo neutro, no penalizado */
+  .badge-own {
+    display: inline-block;
+    margin-left: 6px;
+    border: 1.5px solid #1c1917;
+    color: #1c1917;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+
+  .badge-own-route,
+  .badge-no-route {
+    background-color: transparent;
+    border: 1.5px solid #78716c;
+    color: #57534e;
+  }
+
   .penalty-rate {
     color: var(--jp-red-accent);
     font-weight: 700;
